@@ -1,0 +1,1665 @@
+<!DOCTYPE html>
+<html lang="es" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#059669" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Gestor de Inventarios Pro</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
+
+  <!-- Fuente Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Librerías ligeras -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    html, body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* Áreas táctiles cómodas (>= 44px) */
+    button, select, input[type="date"], input[type="text"], input[type="number"] {
+      min-height: 44px;
+    }
+    .tab-btn {
+      position: relative;
+      border-bottom: 2px solid transparent;
+    }
+    .tab-btn.active {
+      color: #059669;
+      border-bottom-color: #059669;
+      font-weight: 700;
+    }
+    .dark .tab-btn.active {
+      color: #34d399;
+      border-bottom-color: #34d399;
+    }
+    /* Impresión limpia de etiqueta QR */
+    @media print {
+      .no-print { display: none !important; }
+      body * { visibility: hidden; }
+      #qr-label-modal, #qr-label-modal * { visibility: visible; }
+      #qr-label-modal {
+        position: fixed !important;
+        inset: 0 !important;
+        background: #ffffff !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col">
+
+  <!-- ==================== CABECERA CLÁSICA Y LIMPIA ==================== -->
+  <header class="sticky top-0 z-30 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-sm no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6">
+      <!-- Fila 1: Marca, Selector Multi-Inventario y Acciones -->
+      <div class="py-3 flex flex-wrap items-center justify-between gap-3">
+        <!-- Marca + Selector -->
+        <div class="flex flex-wrap items-center gap-3 flex-1 min-w-[240px]">
+          <div class="flex items-center gap-2.5">
+            <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm shrink-0">
+              <i data-lucide="boxes" class="w-5 h-5"></i>
+            </div>
+            <div class="hidden sm:block">
+              <h1 class="font-bold text-base leading-tight tracking-tight">Gestor de Inventarios Pro</h1>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">Control centralizado · QR · Excel</p>
+            </div>
+          </div>
+
+          <div class="h-6 w-px bg-slate-200 dark:bg-slate-700 hidden sm:block"></div>
+
+          <div class="flex items-center gap-1.5 flex-1 sm:flex-initial">
+            <select id="inv-selector" onchange="switchInventory(this.value)" class="flex-1 sm:w-52 px-3 rounded-xl text-sm font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"></select>
+            <button onclick="openNewInvModal()" class="inline-flex items-center justify-center gap-1 px-3 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm shrink-0" title="Crear nuevo inventario">
+              <i data-lucide="plus" class="w-4 h-4"></i>
+              <span>Nuevo</span>
+            </button>
+            <button onclick="openManageInvModal()" class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 shrink-0" title="Renombrar o eliminar inventario">
+              <i data-lucide="settings-2" class="w-4 h-4 text-slate-600 dark:text-slate-300"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Acciones derechas -->
+        <div class="flex items-center gap-2">
+          <!-- Indicador Sync -->
+          <button onclick="openSyncModal()" class="inline-flex items-center gap-2 px-3 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700" title="Sincronización Multi-Dispositivo">
+            <span id="sync-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+            <span id="sync-label" class="hidden md:inline">Modo local offline</span>
+          </button>
+
+          <!-- Campana Alertas -->
+          <button onclick="openAlertsModal()" class="relative p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700" title="Alertas de stock bajo y agotado">
+            <i data-lucide="bell" class="w-4 h-4 text-slate-700 dark:text-slate-200"></i>
+            <span id="alert-badge" class="hidden -top-1 -right-1 absolute min-w-[20px] h-5 px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">0</span>
+          </button>
+
+          <!-- Importar -->
+          <label class="cursor-pointer inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700" title="Importar Excel (.xlsx) o CSV">
+            <i data-lucide="upload" class="w-4 h-4 text-slate-600 dark:text-slate-300"></i>
+            <span class="hidden lg:inline">Importar</span>
+            <input type="file" accept=".xlsx,.xls,.csv" onchange="handleImportFile(event)" class="hidden" />
+          </label>
+
+          <!-- Exportar Excel -->
+          <button onclick="exportActiveInventoryExcel()" class="inline-flex items-center justify-center gap-1.5 px-3 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-700 text-white shadow-sm" title="Exportar a Excel (.xlsx)">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            <span class="hidden lg:inline">Exportar</span>
+          </button>
+
+          <!-- Tema Claro / Oscuro -->
+          <button onclick="toggleTheme()" class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700" title="Cambiar modo claro/oscuro">
+            <i data-lucide="moon" class="w-4 h-4 block dark:hidden text-slate-700"></i>
+            <i data-lucide="sun" class="w-4 h-4 hidden dark:block text-amber-400"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Fila 2: Barra Horizontal de Pestañas -->
+      <nav class="flex items-center gap-1 overflow-x-auto -mb-px">
+        <button data-tab="resumen" onclick="switchTab('resumen')" class="tab-btn active inline-flex items-center gap-2 px-3.5 text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap">
+          <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Resumen General
+        </button>
+        <button data-tab="inventario" onclick="switchTab('inventario')" class="tab-btn inline-flex items-center gap-2 px-3.5 text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap">
+          <i data-lucide="package" class="w-4 h-4"></i> Inventario
+        </button>
+        <button data-tab="ventas" onclick="switchTab('ventas')" class="tab-btn inline-flex items-center gap-2 px-3.5 text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap">
+          <i data-lucide="shopping-cart" class="w-4 h-4"></i> Ventas
+        </button>
+        <button data-tab="entradas" onclick="switchTab('entradas')" class="tab-btn inline-flex items-center gap-2 px-3.5 text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap">
+          <i data-lucide="package-plus" class="w-4 h-4"></i> Entradas
+        </button>
+        <button data-tab="escaner" onclick="switchTab('escaner')" class="tab-btn inline-flex items-center gap-2 px-3.5 text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap">
+          <i data-lucide="scan-line" class="w-4 h-4"></i> Escanear QR
+        </button>
+        <button data-tab="nuevos" onclick="switchTab('nuevos')" class="tab-btn inline-flex items-center gap-2 px-3.5 text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap">
+          <i data-lucide="sparkles" class="w-4 h-4"></i> Nuevos SKUs
+        </button>
+        <button data-tab="duplicados" onclick="switchTab('duplicados')" class="tab-btn inline-flex items-center gap-2 px-3.5 text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap">
+          <i data-lucide="git-merge" class="w-4 h-4"></i> Duplicados Fusionados
+          <span id="dup-count-pill" class="px-1.5 py-0.5 text-[11px] rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold">0</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- ==================== CONTENIDO PRINCIPAL ==================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- ==================== TAB: RESUMEN GENERAL ==================== -->
+    <section id="tab-resumen" class="space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 id="summary-inv-title" class="text-xl sm:text-2xl font-bold tracking-tight">Inventario Lámparas</h2>
+          <p class="text-sm text-slate-500 dark:text-slate-400">Stock Actual = Inicial + Entradas - Ventas · Corte al <span id="summary-today-date" class="font-semibold text-slate-700 dark:text-slate-200"></span></p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="switchTab('escaner')" class="inline-flex items-center gap-2 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm">
+            <i data-lucide="scan-line" class="w-4 h-4"></i> Escanear QR
+          </button>
+          <button onclick="switchTab('ventas')" class="inline-flex items-center gap-2 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-semibold">
+            <i data-lucide="shopping-cart" class="w-4 h-4 text-rose-600"></i> Registrar Venta
+          </button>
+          <button onclick="switchTab('entradas')" class="inline-flex items-center gap-2 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-semibold">
+            <i data-lucide="package-plus" class="w-4 h-4 text-emerald-600"></i> Registrar Entrada
+          </button>
+        </div>
+      </div>
+
+      <!-- Tarjetas KPI balanceadas -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Total SKUs</p>
+          <p id="kpi-skus" class="text-2xl font-bold mt-1 tracking-tight">0</p>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Stock Inicial</p>
+          <p id="kpi-inicial" class="text-2xl font-bold mt-1 tracking-tight">0</p>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <p class="text-xs font-medium text-emerald-600 dark:text-emerald-400">Entradas (+)</p>
+          <p id="kpi-entradas" class="text-2xl font-bold mt-1 text-emerald-600 dark:text-emerald-400 tracking-tight">0</p>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <p class="text-xs font-medium text-rose-600 dark:text-rose-400">Vendido (-)</p>
+          <p id="kpi-ventas" class="text-2xl font-bold mt-1 text-rose-600 dark:text-rose-400 tracking-tight">0</p>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <p class="text-xs font-medium text-blue-600 dark:text-blue-400">Stock Actual</p>
+          <p id="kpi-actual" class="text-2xl font-bold mt-1 text-blue-600 dark:text-blue-400 tracking-tight">0</p>
+        </div>
+        <div onclick="openAlertsModal()" class="cursor-pointer bg-white dark:bg-slate-900 rounded-2xl p-4 border border-rose-200 dark:border-rose-900/60 shadow-sm hover:bg-rose-50/40 dark:hover:bg-rose-950/20">
+          <p class="text-xs font-medium text-rose-600 dark:text-rose-400">Agotados / Bajos</p>
+          <p id="kpi-alerts" class="text-2xl font-bold mt-1 text-rose-600 dark:text-rose-400 tracking-tight">0</p>
+        </div>
+      </div>
+
+      <!-- Gráficos limpios (animation: false) -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <h3 class="font-semibold text-sm mb-4">Distribución por Estado</h3>
+          <div class="relative h-64">
+            <canvas id="status-chart"></canvas>
+          </div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <h3 class="font-semibold text-sm mb-4">Balance de Unidades</h3>
+          <div class="relative h-64">
+            <canvas id="movements-chart"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB: INVENTARIO ==================== -->
+    <section id="tab-inventario" class="hidden space-y-4">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <!-- Barra de búsqueda y filtros -->
+        <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2 flex-1">
+            <div class="relative flex-1 min-w-[200px]">
+              <input id="inv-search" type="text" oninput="invPage=1; renderInventoryTable()" placeholder="Buscar por SKU, descripción o código de barras..." class="w-full pl-9 pr-3 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            </div>
+            <select id="inv-filter-status" onchange="invPage=1; renderInventoryTable()" class="px-3 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <option value="ALL">Todos los estados</option>
+              <option value="Agotado">Agotado</option>
+              <option value="Stock Bajo">Stock Bajo</option>
+              <option value="Moderado">Moderado</option>
+              <option value="Alto">Alto</option>
+            </select>
+            <select id="inv-page-size" onchange="invPageSize=Number(this.value); invPage=1; renderInventoryTable()" class="px-3 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <option value="25">25 filas</option>
+              <option value="50">50 filas</option>
+              <option value="100">100 filas</option>
+            </select>
+          </div>
+          <button onclick="switchTab('nuevos')" class="inline-flex items-center justify-center gap-1.5 px-4 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shrink-0">
+            <i data-lucide="plus" class="w-4 h-4"></i> Nuevo SKU
+          </button>
+        </div>
+
+        <!-- Tabla aireada -->
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 dark:bg-slate-800/70 text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+              <tr>
+                <th class="px-4 py-3.5 font-semibold">SKU / Detalle</th>
+                <th class="px-4 py-3.5 font-semibold text-right">Inicial</th>
+                <th class="px-4 py-3.5 font-semibold text-right">Entradas (+)</th>
+                <th class="px-4 py-3.5 font-semibold text-right">Vendido (-)</th>
+                <th class="px-4 py-3.5 font-semibold text-right">Actual</th>
+                <th class="px-4 py-3.5 font-semibold text-center">Estado</th>
+                <th class="px-4 py-3.5 font-semibold text-center no-print">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="inv-table-body" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+            <tfoot class="bg-slate-50 dark:bg-slate-800/70 font-bold text-xs border-t border-slate-200 dark:border-slate-800">
+              <tr>
+                <td class="px-4 py-3">TOTAL FILTRADO (<span id="foot-count">0 SKUs</span>)</td>
+                <td id="foot-inicial" class="px-4 py-3 text-right">0</td>
+                <td id="foot-entradas" class="px-4 py-3 text-right text-emerald-600 dark:text-emerald-400">0</td>
+                <td id="foot-ventas" class="px-4 py-3 text-right text-rose-600 dark:text-rose-400">0</td>
+                <td id="foot-actual" class="px-4 py-3 text-right text-blue-600 dark:text-blue-400">0</td>
+                <td colspan="2" class="px-4 py-3"></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <!-- Paginación -->
+        <div class="px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <span id="inv-page-info">Página 1 de 1</span>
+          <div class="flex items-center gap-2">
+            <button id="btn-prev-page" onclick="changeInvPage(-1)" class="px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 font-semibold">Anterior</button>
+            <button id="btn-next-page" onclick="changeInvPage(1)" class="px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 font-semibold">Siguiente</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB: VENTAS ==================== -->
+    <section id="tab-ventas" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm h-fit">
+        <h3 class="font-bold text-base mb-1">Registrar Venta</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">La fecha se asigna automáticamente al elegir el SKU.</p>
+        <form onsubmit="handleAddSale(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold mb-1 text-slate-600 dark:text-slate-300">SKU</label>
+            <input id="sale-sku" list="sku-datalist" required oninput="autoLockDate('sale'); previewStock('sale')" placeholder="Selecciona o escribe un SKU" class="w-full px-3.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-rose-500" />
+            <p id="sale-stock-preview" class="text-xs mt-1.5 text-slate-500"></p>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1 text-slate-600 dark:text-slate-300">Cantidad</label>
+              <input id="sale-qty" type="number" min="1" value="1" required class="w-full px-3.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1 text-slate-600 dark:text-slate-300">Fecha</label>
+              <input id="sale-date" type="date" required class="w-full px-3 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            </div>
+          </div>
+          <button type="submit" class="w-full rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-sm shadow-sm">Registrar Venta (-)</button>
+        </form>
+      </div>
+      <div class="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+          <h3 class="font-bold text-base">Historial de Ventas</h3>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 dark:bg-slate-800/70 text-xs uppercase text-slate-500 dark:text-slate-400">
+              <tr>
+                <th class="px-4 py-3">Fecha</th>
+                <th class="px-4 py-3">SKU</th>
+                <th class="px-4 py-3 text-right">Cantidad</th>
+                <th class="px-4 py-3">Nota</th>
+                <th class="px-4 py-3 text-center">Acción</th>
+              </tr>
+            </thead>
+            <tbody id="sales-table-body" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB: ENTRADAS ==================== -->
+    <section id="tab-entradas" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm h-fit">
+        <h3 class="font-bold text-base mb-1">Registrar Entrada</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">La fecha se asigna automáticamente al elegir el SKU.</p>
+        <form onsubmit="handleAddEntry(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold mb-1 text-slate-600 dark:text-slate-300">SKU</label>
+            <input id="entry-sku" list="sku-datalist" required oninput="autoLockDate('entry'); previewStock('entry')" placeholder="Selecciona o escribe un SKU" class="w-full px-3.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <p id="entry-stock-preview" class="text-xs mt-1.5 text-slate-500"></p>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1 text-slate-600 dark:text-slate-300">Cantidad</label>
+              <input id="entry-qty" type="number" min="1" value="1" required class="w-full px-3.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1 text-slate-600 dark:text-slate-300">Fecha</label>
+              <input id="entry-date" type="date" required class="w-full px-3 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            </div>
+          </div>
+          <button type="submit" class="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-sm">Registrar Entrada (+)</button>
+        </form>
+      </div>
+      <div class="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+          <h3 class="font-bold text-base">Historial de Entradas</h3>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 dark:bg-slate-800/70 text-xs uppercase text-slate-500 dark:text-slate-400">
+              <tr>
+                <th class="px-4 py-3">Fecha</th>
+                <th class="px-4 py-3">SKU</th>
+                <th class="px-4 py-3 text-right">Cantidad</th>
+                <th class="px-4 py-3">Nota</th>
+                <th class="px-4 py-3 text-center">Acción</th>
+              </tr>
+            </thead>
+            <tbody id="entries-table-body" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB: ESCANEAR QR / BARRAS ==================== -->
+    <section id="tab-escaner" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <div>
+          <h3 class="font-bold text-base">Lector QR y Código de Barras</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Usa la cámara trasera o un lector externo USB/Bluetooth.</p>
+        </div>
+        <form onsubmit="handleExternalScanSubmit(event)" class="flex gap-2">
+          <input id="qr-external-input" type="text" placeholder="Escanea con lector USB/Bluetooth o escribe SKU..." class="flex-1 px-3.5 rounded-xl text-sm font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+          <button type="submit" class="px-4 rounded-xl bg-slate-900 dark:bg-emerald-600 text-white text-xs font-semibold">Buscar</button>
+        </form>
+        <div id="qr-file-warning" class="hidden p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700 text-xs text-amber-800 dark:text-amber-200">
+          Para usar la cámara, abre este archivo desde <b>https://</b> o <b>localhost</b>. En modo local (<code>file:///</code>) usa el campo de arriba con un lector USB/Bluetooth o teclado.
+        </div>
+        <div id="qr-reader" class="w-full rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 min-h-[220px]"></div>
+        <div class="flex gap-2">
+          <button id="btn-start-qr" type="button" onclick="startQrScanner()" class="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm">Iniciar cámara</button>
+          <button id="btn-stop-qr" type="button" onclick="stopQrScanner()" class="hidden flex-1 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-sm">Detener cámara</button>
+        </div>
+      </div>
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <h3 class="font-bold text-base mb-3">Resultado del Escaneo</h3>
+        <div id="qr-result-panel" class="text-center py-10 text-sm text-slate-400">
+          Escanea un código QR o de barras para ver el stock y registrar movimientos rápidos.
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB: NUEVOS SKUs ==================== -->
+    <section id="tab-nuevos" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm h-fit">
+        <h3 class="font-bold text-base mb-1">Alta de Nuevo SKU</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Descripción y código de barras son opcionales.</p>
+        <form onsubmit="handleAddNewSku(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold mb-1 text-slate-600 dark:text-slate-300">Código SKU</label>
+            <input id="new-sku-code" type="text" required oninput="autoLockDate('new')" placeholder="Ej. GF-SM24WCLRD-WH" class="w-full px-3.5 rounded-xl text-sm font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1 text-slate-600 dark:text-slate-300">Descripción (opcional)</label>
+            <input id="new-sku-desc" type="text" placeholder="Nombre o modelo del producto" class="w-full px-3.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1 text-slate-600 dark:text-slate-300">Código de Barras (opcional)</label>
+            <input id="new-sku-barcode" type="text" placeholder="Ej. 7501234567890" class="w-full px-3.5 rounded-xl text-sm font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1 text-slate-600 dark:text-slate-300">Stock Inicial</label>
+              <input id="new-sku-initial" type="number" min="0" value="0" required class="w-full px-3.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1 text-slate-600 dark:text-slate-300">Fecha Alta</label>
+              <input id="new-sku-date" type="date" required class="w-full px-3 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            </div>
+          </div>
+          <button type="submit" class="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-sm">Agregar al Inventario</button>
+        </form>
+      </div>
+      <div class="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+          <h3 class="font-bold text-base">Historial de Altas Recientes</h3>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 dark:bg-slate-800/70 text-xs uppercase text-slate-500 dark:text-slate-400">
+              <tr>
+                <th class="px-4 py-3">Fecha Alta</th>
+                <th class="px-4 py-3">SKU / Detalle</th>
+                <th class="px-4 py-3 text-right">Stock Inicial</th>
+              </tr>
+            </thead>
+            <tbody id="new-skus-table-body" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB: DUPLICADOS FUSIONADOS ==================== -->
+    <section id="tab-duplicados" class="hidden">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+          <h3 class="font-bold text-base">Duplicados Fusionados</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Registro automático de SKUs repetidos que fueron consolidados al importar o dar de alta.</p>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 dark:bg-slate-800/70 text-xs uppercase text-slate-500 dark:text-slate-400">
+              <tr>
+                <th class="px-4 py-3">Fecha</th>
+                <th class="px-4 py-3">SKU</th>
+                <th class="px-4 py-3 text-right">Veces</th>
+                <th class="px-4 py-3 text-right">Total Consolidado</th>
+              </tr>
+            </thead>
+            <tbody id="dups-table-body" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <datalist id="sku-datalist"></datalist>
+
+  <!-- ==================== MODALES ==================== -->
+  <!-- Modal: Nuevo Inventario -->
+  <div id="new-inv-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 w-full max-w-md p-6 space-y-4">
+      <h3 class="font-bold text-lg">Crear Nuevo Inventario</h3>
+      <form onsubmit="handleCreateInventory(event)" class="space-y-4">
+        <input id="new-inv-name" type="text" required placeholder="Ej. Bodega Principal" class="w-full px-3.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+        <div class="flex justify-end gap-2">
+          <button type="button" onclick="closeNewInvModal()" class="px-4 rounded-xl text-sm font-semibold border border-slate-200 dark:border-slate-700">Cancelar</button>
+          <button type="submit" class="px-4 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white">Crear</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Renombrar / Eliminar Inventario -->
+  <div id="manage-inv-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 w-full max-w-md p-6 space-y-4">
+      <h3 class="font-bold text-lg">Administrar Inventario</h3>
+      <form onsubmit="handleRenameInventory(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold mb-1 text-slate-500">Nombre del inventario</label>
+          <input id="rename-inv-input" type="text" required placeholder="Nombre del inventario" class="w-full px-3.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-2">
+          <button type="button" onclick="handleDeleteInventory()" class="px-4 rounded-xl text-sm font-semibold bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 hover:bg-rose-100">Eliminar</button>
+          <div class="flex gap-2">
+            <button type="button" onclick="closeManageInvModal()" class="px-4 rounded-xl text-sm font-semibold border border-slate-200 dark:border-slate-700">Cancelar</button>
+            <button type="submit" class="px-4 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white">Guardar</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Editar SKU (Lápiz en Acciones) -->
+  <div id="edit-sku-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 w-full max-w-md p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-lg">Editar SKU</h3>
+        <button type="button" onclick="closeEditSkuModal()" class="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form onsubmit="handleSaveEditSku(event)" class="space-y-4">
+        <input id="edit-sku-old" type="hidden" />
+        <div>
+          <label class="block text-xs font-semibold mb-1 text-slate-500">Código SKU</label>
+          <input id="edit-sku-code" type="text" required class="w-full px-3.5 rounded-xl text-sm font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1 text-slate-500">Descripción (opcional)</label>
+          <input id="edit-sku-desc" type="text" placeholder="Nombre o modelo del producto" class="w-full px-3.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1 text-slate-500">Código de Barras (opcional)</label>
+          <input id="edit-sku-barcode" type="text" placeholder="Ej. 7501234567890" class="w-full px-3.5 rounded-xl text-sm font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1 text-slate-500">Stock Inicial</label>
+          <input id="edit-sku-initial" type="number" min="0" required class="w-full px-3.5 rounded-xl text-sm font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeEditSkuModal()" class="px-4 rounded-xl text-sm font-semibold border border-slate-200 dark:border-slate-700">Cancelar</button>
+          <button type="submit" class="px-4 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Alertas de Stock -->
+  <div id="alerts-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 w-full max-w-lg max-h-[85vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-base">Alertas de Stock Bajo / Agotado</h3>
+          <p class="text-xs text-slate-500">SKUs con 2 o menos unidades disponibles</p>
+        </div>
+        <button onclick="closeAlertsModal()" class="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="alerts-list" class="p-5 overflow-y-auto space-y-2.5 flex-1"></div>
+      <div class="px-5 py-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap gap-2 justify-end">
+        <button onclick="copyAlertsReport()" class="inline-flex items-center gap-1.5 px-4 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800">
+          <i data-lucide="copy" class="w-4 h-4"></i> Copiar reporte
+        </button>
+        <button onclick="emailAlertsReport()" class="inline-flex items-center gap-1.5 px-4 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white">
+          <i data-lucide="mail" class="w-4 h-4"></i> Enviar por correo
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Etiqueta QR Imprimible -->
+  <div id="qr-label-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl p-6 w-full max-w-xs text-center text-slate-900 space-y-3">
+      <div id="qr-label-canvas" class="flex justify-center p-2 bg-white rounded-xl border border-slate-200"></div>
+      <div>
+        <p id="qr-label-sku" class="font-mono font-bold text-lg"></p>
+        <p id="qr-label-desc" class="text-xs text-slate-500 mt-0.5"></p>
+        <p id="qr-label-barcode" class="text-[11px] font-mono text-slate-400 mt-1"></p>
+      </div>
+      <div class="flex gap-2 no-print pt-2">
+        <button onclick="window.print()" class="flex-1 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Imprimir</button>
+        <button onclick="closeQrLabelModal()" class="flex-1 px-4 rounded-xl border border-slate-300 text-xs font-semibold">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Sincronización Multi-Dispositivo -->
+  <div id="sync-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 w-full max-w-lg max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-base">Sincronización Multi-Dispositivo</h3>
+          <p class="text-xs text-slate-500">Conecta Firebase/Firestore en tiempo real o usa respaldo JSON</p>
+        </div>
+        <button onclick="closeSyncModal()" class="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4 text-sm">
+        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-xs">Estado:</span>
+            <span id="sync-status-text" class="text-xs font-bold text-amber-600 dark:text-amber-400">Modo local offline (localStorage)</span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-xs text-slate-500 break-all">Código de Sala / Tienda: <span id="sync-room-display" class="font-mono font-bold text-slate-800 dark:text-slate-200">workspace_principal</span></p>
+            <button type="button" onclick="copyRoomCode()" class="px-3 py-1 rounded-lg text-[11px] font-semibold bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 shrink-0">Copiar</button>
+          </div>
+        </div>
+
+        <form onsubmit="handleConnectCloud(event)" class="space-y-3">
+          <div>
+            <label class="block text-xs font-semibold mb-1 text-slate-600 dark:text-slate-300">Código de Sala / Tienda</label>
+            <input id="cloud-room-id" type="text" placeholder="Ej. bodega-jfk-lamparas" class="w-full px-3.5 rounded-xl text-sm font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1 text-slate-600 dark:text-slate-300">Firebase Config (JSON)</label>
+            <textarea id="cloud-config-json" rows="4" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}' class="w-full p-3 rounded-xl text-xs font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"></textarea>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="submit" class="px-4 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white">Conectar</button>
+            <button type="button" onclick="pushStateToCloud()" class="px-4 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white">Subir ahora</button>
+            <button type="button" onclick="disconnectCloud()" class="px-4 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700">Desconectar</button>
+          </div>
+        </form>
+
+        <div class="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap gap-2">
+          <button type="button" onclick="exportJsonBackup()" class="inline-flex items-center gap-1.5 px-3.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700">
+            <i data-lucide="file-json" class="w-4 h-4"></i> Descargar JSON
+          </button>
+          <label class="cursor-pointer inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800">
+            <i data-lucide="upload" class="w-4 h-4"></i> Restaurar JSON
+            <input type="file" accept=".json" onchange="importJsonBackup(event)" class="hidden" />
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Contenedor de Toast -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+  <!-- ==================== MÓDULO FIREBASE / FIRESTORE ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const SYNC_PREF_KEY = 'gestor_sync_pref_v1';
+    let cloudUnsub = null;
+    let cloudDocRef = null;
+    let isApplyingRemote = false;
+
+    function updateSyncUI(mode, roomId) {
+      const dot = document.getElementById('sync-dot');
+      const label = document.getElementById('sync-label');
+      const statusText = document.getElementById('sync-status-text');
+      const roomDisp = document.getElementById('sync-room-display');
+      if (roomDisp) roomDisp.textContent = roomId || 'workspace_principal';
+
+      if (mode === 'connected') {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
+        label.textContent = 'Conectado';
+        statusText.textContent = 'Conectado en tiempo real (Firestore)';
+        statusText.className = 'text-xs font-bold text-emerald-600 dark:text-emerald-400';
+      } else if (mode === 'syncing') {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-blue-500';
+        label.textContent = 'Sincronizando...';
+        statusText.textContent = 'Sincronizando cambios...';
+        statusText.className = 'text-xs font-bold text-blue-600 dark:text-blue-400';
+      } else {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+        label.textContent = 'Modo local offline';
+        statusText.textContent = 'Modo local offline (localStorage)';
+        statusText.className = 'text-xs font-bold text-amber-600 dark:text-amber-400';
+      }
+    }
+
+    async function connectFirestore(configObj, roomId) {
+      try {
+        updateSyncUI('syncing', roomId);
+        if (cloudUnsub) { cloudUnsub(); cloudUnsub = null; }
+        const appId = (typeof __app_id !== 'undefined' && __app_id) ? __app_id : 'gestor-inventarios-pro';
+        const app = initializeApp(configObj, 'sync_' + Date.now());
+        const auth = getAuth(app);
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+        const db = getFirestore(app);
+        const safeRoom = (roomId || 'workspace_principal').replace(/[^a-zA-Z0-9_-]/g, '_');
+        cloudDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'inventarios_state', safeRoom);
+
+        cloudUnsub = onSnapshot(cloudDocRef, (snap) => {
+          if (!snap.exists()) return;
+          const data = snap.data();
+          if (data && data.payload) {
+            isApplyingRemote = true;
+            try {
+              const parsed = JSON.parse(data.payload);
+              if (parsed && parsed.inventories) {
+                window.rootState = parsed;
+                localStorage.setItem(window.STORAGE_KEY, JSON.stringify(parsed));
+                window.renderAll();
+              }
+            } finally {
+              isApplyingRemote = false;
+            }
+          }
+          updateSyncUI('connected', safeRoom);
+        }, () => {
+          updateSyncUI('offline', safeRoom);
+          window.showToast('Error al sincronizar desde la nube.', 'error');
+        });
+
+        updateSyncUI('connected', safeRoom);
+        window.showToast(`Conectado a la sala ${safeRoom}.`);
+      } catch {
+        updateSyncUI('offline', roomId);
+        window.showToast('No se pudo conectar a Firebase. Verifica el JSON.', 'error');
+      }
+    }
+
+    window.openSyncModal = function() {
+      const saved = JSON.parse(localStorage.getItem(SYNC_PREF_KEY) || '{}');
+      document.getElementById('cloud-room-id').value = saved.roomId || 'workspace_principal';
+      document.getElementById('cloud-config-json').value = saved.configRaw || '';
+      document.getElementById('sync-modal').classList.remove('hidden');
+      lucide.createIcons();
+    };
+    window.closeSyncModal = function() { document.getElementById('sync-modal').classList.add('hidden'); };
+
+    window.copyRoomCode = function() {
+      const code = document.getElementById('sync-room-display').textContent || 'workspace_principal';
+      const ta = document.createElement('textarea');
+      ta.value = code;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      window.showToast(`Código copiado: ${code}`);
+    };
+
+    window.handleConnectCloud = async function(e) {
+      e.preventDefault();
+      const roomId = document.getElementById('cloud-room-id').value.trim() || 'workspace_principal';
+      const raw = document.getElementById('cloud-config-json').value.trim();
+      let configObj;
+      try {
+        configObj = JSON.parse(raw);
+      } catch {
+        window.showToast('El JSON de Firebase no es válido.', 'error');
+        return;
+      }
+      localStorage.setItem(SYNC_PREF_KEY, JSON.stringify({ roomId, configRaw: raw }));
+      await connectFirestore(configObj, roomId);
+      await window.pushStateToCloud();
+      window.closeSyncModal();
+    };
+
+    window.pushStateToCloud = async function() {
+      if (!cloudDocRef || isApplyingRemote) return;
+      const roomName = document.getElementById('sync-room-display')?.textContent || 'workspace_principal';
+      try {
+        updateSyncUI('syncing', roomName);
+        await setDoc(cloudDocRef, {
+          payload: JSON.stringify(window.rootState),
+          updatedAt: new Date().toISOString()
+        });
+        updateSyncUI('connected', roomName);
+      } catch {
+        updateSyncUI('offline', roomName);
+        window.showToast('Error al subir a la nube. Guardado local.', 'error');
+      }
+    };
+
+    window.disconnectCloud = function() {
+      if (cloudUnsub) { cloudUnsub(); cloudUnsub = null; }
+      cloudDocRef = null;
+      localStorage.removeItem(SYNC_PREF_KEY);
+      updateSyncUI('offline', 'workspace_principal');
+      window.showToast('Desconectado de la nube.', 'info');
+    };
+
+    const savedPref = JSON.parse(localStorage.getItem(SYNC_PREF_KEY) || 'null');
+    if (savedPref && savedPref.configRaw) {
+      try { connectFirestore(JSON.parse(savedPref.configRaw), savedPref.roomId); } catch {}
+    } else if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+      try {
+        const envConfig = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
+        connectFirestore(envConfig, 'workspace_principal');
+      } catch {}
+    }
+  </script>
+
+  <!-- ==================== LÓGICA PRINCIPAL ==================== -->
+  <script>
+    window.STORAGE_KEY = 'gestor_inventarios_pro_classic_v1';
+    let statusChart = null;
+    let movementsChart = null;
+    let invPage = 1;
+    let invPageSize = 25;
+    let html5QrScanner = null;
+    let qrIsRunning = false;
+
+    function getTodayISO() {
+      return new Date().toISOString().split('T')[0];
+    }
+
+    function formatDateDMY(iso) {
+      if (!iso) return '';
+      const p = String(iso).split('-');
+      return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso;
+    }
+
+    function escapeHTML(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[m]);
+    }
+
+    function getDefaultState() {
+      return {
+        activeId: 'inv-lamparas',
+        inventories: {
+          'inv-lamparas': {
+            id: 'inv-lamparas',
+            name: 'Inventario Lámparas',
+            items: [
+              { sku: 'GF-SM12WBLR-WH', desc: 'Panel LED 12W Blanco Redondo', initial: 8 },
+              { sku: 'GF-SM12WCLRD-2CCT-WH', desc: 'Lámpara Superficie 12W 2CCT', initial: 12 },
+              { sku: 'GF-SM12WWLRD-CCT-GRY', desc: 'Lámpara 12W Cálida Gris', initial: 6 },
+              { sku: 'GF-SM24WCLRD-2CCT-WH', desc: 'Panel LED 24W Redondo', initial: 5 },
+              { sku: 'GF-SM24WCLSQ-2CCT-WH', desc: 'Panel LED 24W Cuadrado', initial: 0 },
+              { sku: 'GF-SM50WFL-5CCT-BK', desc: 'Reflector LED 50W Negro', initial: 2 },
+              { sku: 'PHI-929001188012', desc: 'Bombillo Philips LED 12W', initial: 50 },
+              { sku: 'PHI-929001194611', desc: 'Bombillo Philips LED 9W', initial: 83 },
+              { sku: 'STAR', desc: 'Lámpara Decorativa Star', initial: 15 },
+              { sku: 'STORM', desc: 'Lámpara Storm 8W', initial: 8 },
+              { sku: 'YING-BK', desc: 'Lámpara Colgante Ying Negro', initial: 0 }
+            ],
+            entries: [
+              { id: 'e-1', date: getTodayISO(), sku: 'GF-SM24WCLSQ-2CCT-WH', qty: 4, note: 'Reposición' }
+            ],
+            sales: [
+              { id: 's-1', date: getTodayISO(), sku: 'STORM', qty: 2, note: 'Mostrador' }
+            ],
+            newSkus: [],
+            duplicates: []
+          },
+          'inv-jfk': {
+            id: 'inv-jfk',
+            name: 'Inventario JFK',
+            items: [],
+            entries: [],
+            sales: [],
+            newSkus: [],
+            duplicates: []
+          }
+        }
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(window.STORAGE_KEY);
+        if (!raw) return getDefaultState();
+        const parsed = JSON.parse(raw);
+        return (parsed && parsed.inventories && Object.keys(parsed.inventories).length) ? parsed : getDefaultState();
+      } catch {
+        return getDefaultState();
+      }
+    }
+
+    window.rootState = loadState();
+
+    window.saveState = function() {
+      try { localStorage.setItem(window.STORAGE_KEY, JSON.stringify(window.rootState)); } catch {}
+      if (typeof window.pushStateToCloud === 'function') window.pushStateToCloud();
+    };
+
+    function getActiveInv() {
+      const invs = window.rootState.inventories;
+      if (!invs[window.rootState.activeId]) window.rootState.activeId = Object.keys(invs)[0];
+      return invs[window.rootState.activeId];
+    }
+
+    function getStatus(stock) {
+      if (stock <= 0) return 'Agotado';
+      if (stock <= 2) return 'Stock Bajo';
+      if (stock <= 10) return 'Moderado';
+      return 'Alto';
+    }
+
+    function getStatusBadgeHTML(status) {
+      const map = {
+        'Agotado': 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300',
+        'Stock Bajo': 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300',
+        'Moderado': 'bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300',
+        'Alto': 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300'
+      };
+      return `<span class="inline-block px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap ${map[status] || ''}">${status}</span>`;
+    }
+
+    function computeInventory(inv) {
+      const entryMap = {};
+      const saleMap = {};
+      (inv.entries || []).forEach(e => { const k = e.sku.toLowerCase(); entryMap[k] = (entryMap[k] || 0) + Number(e.qty || 0); });
+      (inv.sales || []).forEach(s => { const k = s.sku.toLowerCase(); saleMap[k] = (saleMap[k] || 0) + Number(s.qty || 0); });
+      return (inv.items || []).map(item => {
+        const k = item.sku.toLowerCase();
+        const initial = Number(item.initial || 0);
+        const entries = entryMap[k] || 0;
+        const sales = saleMap[k] || 0;
+        const current = initial + entries - sales;
+        const desc = item.desc || item.descripcion || '';
+        const barcode = item.barcode || '';
+        return { sku: item.sku, desc, barcode, initial, entries, sales, current, status: getStatus(current) };
+      });
+    }
+
+    window.showToast = function(msg, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = { success: 'bg-emerald-600 text-white', error: 'bg-rose-600 text-white', info: 'bg-slate-800 text-white' };
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl text-xs font-semibold shadow-lg ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 3000);
+    };
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('gestor_theme', isDark ? 'dark' : 'light');
+      renderCharts();
+    }
+    if (localStorage.getItem('gestor_theme') === 'dark') document.documentElement.classList.add('dark');
+
+    function switchTab(tab) {
+      if (tab !== 'escaner' && qrIsRunning) stopQrScanner();
+      ['resumen','inventario','ventas','entradas','escaner','nuevos','duplicados'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+      });
+      document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tab));
+      if (tab === 'resumen') renderCharts();
+      if (tab === 'escaner') {
+        checkFileProtocolWarning();
+        setTimeout(() => document.getElementById('qr-external-input').focus(), 100);
+      }
+      lucide.createIcons();
+    }
+
+    function switchInventory(id) {
+      if (!window.rootState.inventories[id]) return;
+      window.rootState.activeId = id;
+      invPage = 1;
+      window.saveState();
+      window.renderAll();
+      showToast(`Inventario activo: ${getActiveInv().name}`, 'info');
+    }
+
+    // Gestión de inventarios
+    function openNewInvModal() { document.getElementById('new-inv-name').value = ''; document.getElementById('new-inv-modal').classList.remove('hidden'); }
+    function closeNewInvModal() { document.getElementById('new-inv-modal').classList.add('hidden'); }
+    function handleCreateInventory(e) {
+      e.preventDefault();
+      const name = document.getElementById('new-inv-name').value.trim();
+      if (!name) return;
+      const id = 'inv-' + Date.now();
+      window.rootState.inventories[id] = { id, name, items: [], entries: [], sales: [], newSkus: [], duplicates: [] };
+      window.rootState.activeId = id;
+      invPage = 1;
+      window.saveState();
+      window.renderAll();
+      closeNewInvModal();
+      showToast(`Creado "${name}".`);
+    }
+    function openManageInvModal() { document.getElementById('rename-inv-input').value = getActiveInv().name; document.getElementById('manage-inv-modal').classList.remove('hidden'); }
+    function closeManageInvModal() { document.getElementById('manage-inv-modal').classList.add('hidden'); }
+    function handleRenameInventory(e) {
+      e.preventDefault();
+      const name = document.getElementById('rename-inv-input').value.trim();
+      if (!name) return;
+      getActiveInv().name = name;
+      window.saveState();
+      window.renderAll();
+      closeManageInvModal();
+      showToast('Nombre actualizado.');
+    }
+    function handleDeleteInventory() {
+      if (Object.keys(window.rootState.inventories).length <= 1) {
+        showToast('Debes conservar al menos un inventario.', 'error');
+        return;
+      }
+      const name = getActiveInv().name;
+      delete window.rootState.inventories[window.rootState.activeId];
+      window.rootState.activeId = Object.keys(window.rootState.inventories)[0];
+      invPage = 1;
+      window.saveState();
+      window.renderAll();
+      closeManageInvModal();
+      showToast(`Eliminado "${name}".`, 'info');
+    }
+
+    // Renderizado general
+    window.renderAll = function() {
+      const inv = getActiveInv();
+      const computed = computeInventory(inv);
+
+      document.getElementById('inv-selector').innerHTML = Object.values(window.rootState.inventories).map(i =>
+        `<option value="${i.id}" ${i.id === inv.id ? 'selected' : ''}>${escapeHTML(i.name)}</option>`
+      ).join('');
+
+      document.getElementById('summary-inv-title').textContent = inv.name;
+      document.getElementById('summary-today-date').textContent = formatDateDMY(getTodayISO());
+
+      const sumInit = computed.reduce((a, b) => a + b.initial, 0);
+      const sumEnt = computed.reduce((a, b) => a + b.entries, 0);
+      const sumSal = computed.reduce((a, b) => a + b.sales, 0);
+      const sumCur = computed.reduce((a, b) => a + b.current, 0);
+      const alerts = computed.filter(i => i.status === 'Agotado' || i.status === 'Stock Bajo');
+
+      document.getElementById('kpi-skus').textContent = computed.length.toLocaleString('es');
+      document.getElementById('kpi-inicial').textContent = sumInit.toLocaleString('es');
+      document.getElementById('kpi-entradas').textContent = sumEnt.toLocaleString('es');
+      document.getElementById('kpi-ventas').textContent = sumSal.toLocaleString('es');
+      document.getElementById('kpi-actual').textContent = sumCur.toLocaleString('es');
+      document.getElementById('kpi-alerts').textContent = alerts.length.toLocaleString('es');
+
+      const badge = document.getElementById('alert-badge');
+      badge.textContent = alerts.length;
+      badge.classList.toggle('hidden', alerts.length === 0);
+
+      document.getElementById('dup-count-pill').textContent = (inv.duplicates || []).length;
+      document.getElementById('sku-datalist').innerHTML = inv.items.map(i => `<option value="${escapeHTML(i.sku)}"></option>`).join('');
+
+      ['sale-date','entry-date','new-sku-date'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el && !el.value) el.value = getTodayISO();
+      });
+
+      renderInventoryTable();
+      renderMovementsTables();
+      renderNewSkusTable();
+      renderDuplicatesTable();
+      renderCharts();
+      lucide.createIcons();
+    };
+
+    function changeInvPage(delta) { invPage += delta; renderInventoryTable(); }
+
+    function renderInventoryTable() {
+      const inv = getActiveInv();
+      const q = (document.getElementById('inv-search').value || '').trim().toLowerCase();
+      const statusFilter = document.getElementById('inv-filter-status').value;
+      const computed = computeInventory(inv);
+      const filtered = computed.filter(r => {
+        const matchQ = !q ||
+          r.sku.toLowerCase().includes(q) ||
+          (r.desc || '').toLowerCase().includes(q) ||
+          (r.barcode || '').toLowerCase().includes(q);
+        const matchS = statusFilter === 'ALL' || r.status === statusFilter;
+        return matchQ && matchS;
+      });
+
+      const totalPages = Math.max(1, Math.ceil(filtered.length / invPageSize));
+      if (invPage > totalPages) invPage = totalPages;
+      if (invPage < 1) invPage = 1;
+      const start = (invPage - 1) * invPageSize;
+      const pageRows = filtered.slice(start, start + invPageSize);
+
+      const tbody = document.getElementById('inv-table-body');
+      tbody.innerHTML = !pageRows.length
+        ? `<tr><td colspan="7" class="px-4 py-12 text-center text-slate-400">No hay SKUs para mostrar.</td></tr>`
+        : pageRows.map(r => {
+          const safeSku = escapeHTML(r.sku).replace(/'/g, "\\'");
+          const descHTML = r.desc ? `<p class="text-[11px] text-slate-500 dark:text-slate-400 font-normal mt-0.5 leading-snug">${escapeHTML(r.desc)}</p>` : '';
+          const barcodeHTML = r.barcode ? `<span class="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-mono text-[10px]"><i data-lucide="barcode" class="w-3 h-3"></i>${escapeHTML(r.barcode)}</span>` : '';
+          return `
+            <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+              <td class="px-4 py-3 align-middle">
+                <p class="font-mono font-semibold text-xs whitespace-nowrap">${escapeHTML(r.sku)}</p>
+                ${descHTML}
+                ${barcodeHTML}
+              </td>
+              <td class="px-4 py-3 text-right">${r.initial}</td>
+              <td class="px-4 py-3 text-right text-emerald-600 dark:text-emerald-400 font-medium">${r.entries}</td>
+              <td class="px-4 py-3 text-right text-rose-600 dark:text-rose-400 font-medium">${r.sales}</td>
+              <td class="px-4 py-3 text-right font-bold">${r.current}</td>
+              <td class="px-4 py-3 text-center">${getStatusBadgeHTML(r.status)}</td>
+              <td class="px-4 py-3 text-center no-print whitespace-nowrap">
+                <div class="inline-flex items-center gap-1">
+                  <button onclick="openQrLabelModal('${safeSku}')" class="p-2 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-950/60 text-emerald-600" title="Etiqueta QR"><i data-lucide="qr-code" class="w-4 h-4"></i></button>
+                  <button onclick="openEditSkuModal('${safeSku}')" class="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300" title="Editar"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                  <button onclick="deleteSku('${safeSku}')" class="p-2 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/60 text-rose-600" title="Eliminar"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+      document.getElementById('foot-count').textContent = `${filtered.length} SKUs`;
+      document.getElementById('foot-inicial').textContent = filtered.reduce((a, b) => a + b.initial, 0).toLocaleString('es');
+      document.getElementById('foot-entradas').textContent = filtered.reduce((a, b) => a + b.entries, 0).toLocaleString('es');
+      document.getElementById('foot-ventas').textContent = filtered.reduce((a, b) => a + b.sales, 0).toLocaleString('es');
+      document.getElementById('foot-actual').textContent = filtered.reduce((a, b) => a + b.current, 0).toLocaleString('es');
+      document.getElementById('inv-page-info').textContent = `Página ${invPage} de ${totalPages} (${filtered.length} SKUs)`;
+      document.getElementById('btn-prev-page').disabled = invPage <= 1;
+      document.getElementById('btn-next-page').disabled = invPage >= totalPages;
+      lucide.createIcons();
+    }
+
+    function renderMovementsTables() {
+      const inv = getActiveInv();
+      const salesBody = document.getElementById('sales-table-body');
+      if (salesBody) {
+        salesBody.innerHTML = !(inv.sales || []).length
+          ? `<tr><td colspan="5" class="px-4 py-10 text-center text-slate-400">Sin ventas registradas.</td></tr>`
+          : inv.sales.map(s => `
+            <tr>
+              <td class="px-4 py-3 text-xs whitespace-nowrap">${escapeHTML(formatDateDMY(s.date))}</td>
+              <td class="px-4 py-3 font-mono text-xs font-semibold">${escapeHTML(s.sku)}</td>
+              <td class="px-4 py-3 text-right font-bold text-rose-600 dark:text-rose-400">-${s.qty}</td>
+              <td class="px-4 py-3 text-xs text-slate-500">${escapeHTML(s.note || '—')}</td>
+              <td class="px-4 py-3 text-center"><button onclick="deleteMovement('sales','${s.id}')" class="p-2 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/60"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td>
+            </tr>
+          `).join('');
+      }
+
+      const entriesBody = document.getElementById('entries-table-body');
+      if (entriesBody) {
+        entriesBody.innerHTML = !(inv.entries || []).length
+          ? `<tr><td colspan="5" class="px-4 py-10 text-center text-slate-400">Sin entradas registradas.</td></tr>`
+          : inv.entries.map(e => `
+            <tr>
+              <td class="px-4 py-3 text-xs whitespace-nowrap">${escapeHTML(formatDateDMY(e.date))}</td>
+              <td class="px-4 py-3 font-mono text-xs font-semibold">${escapeHTML(e.sku)}</td>
+              <td class="px-4 py-3 text-right font-bold text-emerald-600 dark:text-emerald-400">+${e.qty}</td>
+              <td class="px-4 py-3 text-xs text-slate-500">${escapeHTML(e.note || '—')}</td>
+              <td class="px-4 py-3 text-center"><button onclick="deleteMovement('entries','${e.id}')" class="p-2 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/60"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td>
+            </tr>
+          `).join('');
+      }
+    }
+
+    function renderNewSkusTable() {
+      const inv = getActiveInv();
+      document.getElementById('new-skus-table-body').innerHTML = !(inv.newSkus || []).length
+        ? `<tr><td colspan="3" class="px-4 py-10 text-center text-slate-400">No hay altas recientes.</td></tr>`
+        : inv.newSkus.map(n => `
+          <tr>
+            <td class="px-4 py-3 text-xs whitespace-nowrap">${escapeHTML(formatDateDMY(n.date))}</td>
+            <td class="px-4 py-3">
+              <p class="font-mono text-xs font-semibold">${escapeHTML(n.sku)}</p>
+              ${n.desc ? `<p class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHTML(n.desc)}</p>` : ''}
+              ${n.barcode ? `<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-mono text-slate-500">${escapeHTML(n.barcode)}</span>` : ''}
+            </td>
+            <td class="px-4 py-3 text-right font-bold">${n.initial}</td>
+          </tr>
+        `).join('');
+    }
+
+    function renderDuplicatesTable() {
+      const inv = getActiveInv();
+      document.getElementById('dups-table-body').innerHTML = !(inv.duplicates || []).length
+        ? `<tr><td colspan="4" class="px-4 py-10 text-center text-slate-400">No se han detectado duplicados fusionados.</td></tr>`
+        : inv.duplicates.map(d => `
+          <tr>
+            <td class="px-4 py-3 text-xs">${escapeHTML(formatDateDMY(d.date))}</td>
+            <td class="px-4 py-3 font-mono text-xs font-semibold">${escapeHTML(d.sku)}</td>
+            <td class="px-4 py-3 text-right">${d.count}</td>
+            <td class="px-4 py-3 text-right font-bold text-emerald-600 dark:text-emerald-400">${d.total}</td>
+          </tr>
+        `).join('');
+    }
+
+    function renderCharts() {
+      if (typeof Chart === 'undefined') return;
+      const computed = computeInventory(getActiveInv());
+      const isDark = document.documentElement.classList.contains('dark');
+      const textColor = isDark ? '#cbd5e1' : '#334155';
+
+      const counts = { 'Agotado': 0, 'Stock Bajo': 0, 'Moderado': 0, 'Alto': 0 };
+      computed.forEach(i => { counts[i.status] = (counts[i.status] || 0) + 1; });
+
+      if (statusChart) statusChart.destroy();
+      statusChart = new Chart(document.getElementById('status-chart'), {
+        type: 'doughnut',
+        data: {
+          labels: ['Agotado', 'Stock Bajo', 'Moderado', 'Alto'],
+          datasets: [{ data: [counts['Agotado'], counts['Stock Bajo'], counts['Moderado'], counts['Alto']], backgroundColor: ['#e11d48','#f59e0b','#3b82f6','#10b981'], borderWidth: 0 }]
+        },
+        options: { animation: false, responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { color: textColor } } } }
+      });
+
+      const sumInit = computed.reduce((a, b) => a + b.initial, 0);
+      const sumEnt = computed.reduce((a, b) => a + b.entries, 0);
+      const sumSal = computed.reduce((a, b) => a + b.sales, 0);
+      const sumCur = computed.reduce((a, b) => a + b.current, 0);
+
+      if (movementsChart) movementsChart.destroy();
+      movementsChart = new Chart(document.getElementById('movements-chart'), {
+        type: 'bar',
+        data: {
+          labels: ['Inicial', 'Entradas (+)', 'Ventas (-)', 'Actual'],
+          datasets: [{ label: 'Unidades', data: [sumInit, sumEnt, sumSal, sumCur], backgroundColor: ['#64748b','#10b981','#e11d48','#3b82f6'], borderRadius: 8 }]
+        },
+        options: {
+          animation: false, responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: textColor }, grid: { display: false } },
+            y: { ticks: { color: textColor }, grid: { color: isDark ? 'rgba(148,163,184,0.12)' : 'rgba(148,163,184,0.2)' } }
+          }
+        }
+      });
+    }
+
+    function autoLockDate(type) {
+      const dateMap = { sale: 'sale-date', entry: 'entry-date', new: 'new-sku-date' };
+      const el = document.getElementById(dateMap[type]);
+      if (el && !el.value) el.value = getTodayISO();
+    }
+
+    function previewStock(type) {
+      const sku = document.getElementById(type === 'sale' ? 'sale-sku' : 'entry-sku').value.trim();
+      const label = document.getElementById(type === 'sale' ? 'sale-stock-preview' : 'entry-stock-preview');
+      if (!sku) { label.textContent = ''; return; }
+      const item = computeInventory(getActiveInv()).find(i => i.sku.toLowerCase() === sku.toLowerCase());
+      label.innerHTML = item ? `Stock actual: <b>${item.current}</b> · ${getStatusBadgeHTML(item.status)}` : `<span class="text-amber-600">SKU no encontrado en este inventario.</span>`;
+    }
+
+    function handleAddSale(e) {
+      e.preventDefault();
+      const date = document.getElementById('sale-date').value || getTodayISO();
+      const sku = document.getElementById('sale-sku').value.trim();
+      const qty = Math.max(1, Number(document.getElementById('sale-qty').value || 1));
+      getActiveInv().sales.unshift({ id: 's-' + Date.now(), date, sku, qty, note: 'Registro manual' });
+      document.getElementById('sale-sku').value = '';
+      document.getElementById('sale-qty').value = 1;
+      document.getElementById('sale-stock-preview').textContent = '';
+      window.saveState();
+      window.renderAll();
+      showToast(`Venta registrada: -${qty} de ${sku}`);
+    }
+
+    function handleAddEntry(e) {
+      e.preventDefault();
+      const date = document.getElementById('entry-date').value || getTodayISO();
+      const sku = document.getElementById('entry-sku').value.trim();
+      const qty = Math.max(1, Number(document.getElementById('entry-qty').value || 1));
+      getActiveInv().entries.unshift({ id: 'e-' + Date.now(), date, sku, qty, note: 'Registro manual' });
+      document.getElementById('entry-sku').value = '';
+      document.getElementById('entry-qty').value = 1;
+      document.getElementById('entry-stock-preview').textContent = '';
+      window.saveState();
+      window.renderAll();
+      showToast(`Entrada registrada: +${qty} de ${sku}`);
+    }
+
+    function deleteMovement(type, id) {
+      const inv = getActiveInv();
+      inv[type] = (inv[type] || []).filter(m => m.id !== id);
+      window.saveState();
+      window.renderAll();
+      showToast('Movimiento eliminado.', 'info');
+    }
+
+    function handleAddNewSku(e) {
+      e.preventDefault();
+      const inv = getActiveInv();
+      const date = document.getElementById('new-sku-date').value || getTodayISO();
+      const sku = document.getElementById('new-sku-code').value.trim();
+      const desc = document.getElementById('new-sku-desc').value.trim();
+      const barcode = document.getElementById('new-sku-barcode').value.trim();
+      const initial = Math.max(0, Number(document.getElementById('new-sku-initial').value || 0));
+      if (!sku) return;
+      const exists = inv.items.find(i => i.sku.toLowerCase() === sku.toLowerCase());
+      if (exists) {
+        exists.initial += initial;
+        if (desc && !exists.desc) exists.desc = desc;
+        if (barcode && !exists.barcode) exists.barcode = barcode;
+        inv.duplicates.unshift({ date, sku, count: 2, total: exists.initial });
+        showToast(`SKU existente: stock consolidado en ${sku}.`, 'info');
+      } else {
+        inv.items.push({ sku, desc, barcode, initial });
+        inv.newSkus.unshift({ date, sku, desc, barcode, initial });
+        showToast(`SKU ${sku} agregado.`);
+      }
+      document.getElementById('new-sku-code').value = '';
+      document.getElementById('new-sku-desc').value = '';
+      document.getElementById('new-sku-barcode').value = '';
+      document.getElementById('new-sku-initial').value = 0;
+      window.saveState();
+      window.renderAll();
+    }
+
+    function openEditSkuModal(sku) {
+      const item = getActiveInv().items.find(i => i.sku === sku);
+      if (!item) return;
+      document.getElementById('edit-sku-old').value = item.sku;
+      document.getElementById('edit-sku-code').value = item.sku;
+      document.getElementById('edit-sku-desc').value = item.desc || item.descripcion || '';
+      document.getElementById('edit-sku-barcode').value = item.barcode || '';
+      document.getElementById('edit-sku-initial').value = item.initial;
+      document.getElementById('edit-sku-modal').classList.remove('hidden');
+    }
+    function closeEditSkuModal() { document.getElementById('edit-sku-modal').classList.add('hidden'); }
+    function handleSaveEditSku(e) {
+      e.preventDefault();
+      const inv = getActiveInv();
+      const oldSku = document.getElementById('edit-sku-old').value;
+      const newSku = document.getElementById('edit-sku-code').value.trim();
+      const desc = document.getElementById('edit-sku-desc').value.trim();
+      const barcode = document.getElementById('edit-sku-barcode').value.trim();
+      const initial = Math.max(0, Number(document.getElementById('edit-sku-initial').value || 0));
+      const item = inv.items.find(i => i.sku === oldSku);
+      if (!item) return;
+      item.sku = newSku;
+      item.desc = desc;
+      item.barcode = barcode;
+      item.initial = initial;
+      if (oldSku !== newSku) {
+        inv.sales.forEach(s => { if (s.sku === oldSku) s.sku = newSku; });
+        inv.entries.forEach(en => { if (en.sku === oldSku) en.sku = newSku; });
+      }
+      window.saveState();
+      window.renderAll();
+      closeEditSkuModal();
+      showToast('SKU actualizado.');
+    }
+
+    function deleteSku(sku) {
+      const inv = getActiveInv();
+      inv.items = inv.items.filter(i => i.sku !== sku);
+      window.saveState();
+      window.renderAll();
+      showToast(`SKU ${sku} eliminado.`, 'info');
+    }
+
+    // Alertas
+    function openAlertsModal() {
+      const alertItems = computeInventory(getActiveInv()).filter(i => i.status === 'Agotado' || i.status === 'Stock Bajo');
+      document.getElementById('alerts-list').innerHTML = !alertItems.length
+        ? `<p class="text-center text-slate-500 py-8 text-sm">¡Todo en orden! No hay SKUs agotados ni con stock bajo.</p>`
+        : alertItems.map(i => `
+          <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            <div>
+              <p class="font-mono font-bold text-xs">${escapeHTML(i.sku)}</p>
+              <p class="text-[11px] text-slate-500">${escapeHTML(i.desc || '')}</p>
+            </div>
+            <div class="text-right">
+              <p class="font-bold text-sm">${i.current}</p>
+              ${getStatusBadgeHTML(i.status)}
+            </div>
+          </div>
+        `).join('');
+      document.getElementById('alerts-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+    function closeAlertsModal() { document.getElementById('alerts-modal').classList.add('hidden'); }
+    function buildAlertsText() {
+      const inv = getActiveInv();
+      const alertItems = computeInventory(inv).filter(i => i.status === 'Agotado' || i.status === 'Stock Bajo');
+      if (!alertItems.length) return `Sin alertas en ${inv.name} (${formatDateDMY(getTodayISO())}).`;
+      return `Reporte de Stock Bajo/Agotado - ${inv.name} (${formatDateDMY(getTodayISO())})\n\n` +
+        alertItems.map(i => `- ${i.sku}: ${i.current} u. (${i.status})`).join('\n');
+    }
+    function copyAlertsReport() {
+      const ta = document.createElement('textarea');
+      ta.value = buildAlertsText();
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast('Reporte copiado.');
+    }
+    function emailAlertsReport() {
+      const inv = getActiveInv();
+      window.location.href = `mailto:?subject=${encodeURIComponent(`Alertas de Stock - ${inv.name}`)}&body=${encodeURIComponent(buildAlertsText())}`;
+    }
+
+    // Escáner QR
+    function checkFileProtocolWarning() {
+      document.getElementById('qr-file-warning').classList.toggle('hidden', window.location.protocol !== 'file:');
+    }
+    function handleExternalScanSubmit(e) {
+      e.preventDefault();
+      const input = document.getElementById('qr-external-input');
+      const code = input.value.trim();
+      if (!code) return;
+      processScannedCode(code);
+      input.value = '';
+      input.focus();
+    }
+    function startQrScanner() {
+      checkFileProtocolWarning();
+      if (typeof Html5Qrcode === 'undefined' || window.location.protocol === 'file:') {
+        showToast('Abre por HTTPS o localhost para usar la cámara.', 'error');
+        return;
+      }
+      if (qrIsRunning) return;
+      html5QrScanner = new Html5Qrcode('qr-reader');
+      document.getElementById('btn-start-qr').classList.add('hidden');
+      document.getElementById('btn-stop-qr').classList.remove('hidden');
+      html5QrScanner.start(
+        { facingMode: 'environment' },
+        { fps: 10, qrbox: { width: 220, height: 220 } },
+        (text) => { processScannedCode(text); stopQrScanner(); },
+        () => {}
+      ).then(() => { qrIsRunning = true; })
+       .catch(() => {
+         showToast('No se pudo abrir la cámara trasera.', 'error');
+         document.getElementById('btn-start-qr').classList.remove('hidden');
+         document.getElementById('btn-stop-qr').classList.add('hidden');
+       });
+    }
+    function stopQrScanner() {
+      if (html5QrScanner && qrIsRunning) {
+        html5QrScanner.stop().then(() => { html5QrScanner.clear(); qrIsRunning = false; }).catch(() => { qrIsRunning = false; });
+      }
+      document.getElementById('btn-start-qr').classList.remove('hidden');
+      document.getElementById('btn-stop-qr').classList.add('hidden');
+    }
+    function processScannedCode(rawCode) {
+      const code = String(rawCode || '').trim();
+      if (!code) return;
+      const inv = getActiveInv();
+      const item = computeInventory(inv).find(i =>
+        i.sku.toLowerCase() === code.toLowerCase() ||
+        (i.barcode && i.barcode.toLowerCase() === code.toLowerCase())
+      );
+      const panel = document.getElementById('qr-result-panel');
+      const safeTargetSku = escapeHTML(item ? item.sku : code).replace(/'/g, "\\'");
+
+      if (item) {
+        panel.className = 'space-y-4 text-left';
+        panel.innerHTML = `
+          <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <p class="text-[11px] uppercase font-semibold text-slate-400">SKU encontrado</p>
+                <p class="font-mono font-bold text-lg">${escapeHTML(item.sku)}</p>
+                <p class="text-xs text-slate-500">${escapeHTML(item.desc || 'Sin descripción')}</p>
+                ${item.barcode ? `<p class="text-[11px] font-mono text-slate-400 mt-0.5">Código de barras: ${escapeHTML(item.barcode)}</p>` : ''}
+              </div>
+              ${getStatusBadgeHTML(item.status)}
+            </div>
+            <div class="pt-2 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between">
+              <span class="text-xs text-slate-500">Stock actual</span>
+              <span class="text-2xl font-bold text-blue-600 dark:text-blue-400">${item.current}</span>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button onclick="quickQrMove('${safeTargetSku}','sale',1)" class="rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-sm">-1 Venta</button>
+            <button onclick="quickQrMove('${safeTargetSku}','entry',1)" class="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm">+1 Entrada</button>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-2">
+            <label class="block text-xs font-semibold text-slate-500">Cantidad personalizada</label>
+            <div class="flex gap-2">
+              <input id="qr-custom-qty" type="number" min="1" value="1" class="w-24 px-3 rounded-xl text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-semibold" />
+              <button onclick="quickQrMove('${safeTargetSku}','sale',Number(document.getElementById('qr-custom-qty').value||1))" class="flex-1 rounded-xl bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 font-semibold text-xs">Descontar</button>
+              <button onclick="quickQrMove('${safeTargetSku}','entry',Number(document.getElementById('qr-custom-qty').value||1))" class="flex-1 rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 font-semibold text-xs">Sumar</button>
+            </div>
+          </div>
+        `;
+      } else {
+        const safeCode = escapeHTML(code).replace(/'/g, "\\'");
+        panel.className = 'space-y-4 text-left';
+        panel.innerHTML = `
+          <div class="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700">
+            <p class="font-semibold text-amber-800 dark:text-amber-200 text-xs">Código no encontrado en ${escapeHTML(inv.name)}</p>
+            <p class="font-mono font-bold text-base mt-0.5">${escapeHTML(code)}</p>
+          </div>
+          <form onsubmit="handleQuickQrCreate(event,'${safeCode}')" class="space-y-3">
+            <input id="qr-new-sku" type="text" value="${escapeHTML(code)}" required placeholder="Código SKU" class="w-full px-3.5 rounded-xl text-sm font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            <input id="qr-new-barcode" type="text" value="${escapeHTML(code)}" placeholder="Código de barras (opcional)" class="w-full px-3.5 rounded-xl text-sm font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            <input id="qr-new-desc" type="text" placeholder="Descripción (opcional)" class="w-full px-3.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            <input id="qr-new-qty" type="number" min="0" value="1" required class="w-full px-3.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold" />
+            <button type="submit" class="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm">Dar de alta ahora</button>
+          </form>
+        `;
+      }
+      showToast(`Escaneado: ${code}`, 'info');
+    }
+    function quickQrMove(sku, type, qty) {
+      const amount = Math.max(1, Number(qty || 1));
+      const inv = getActiveInv();
+      const today = getTodayISO();
+      if (type === 'sale') {
+        inv.sales.unshift({ id: 's-' + Date.now(), date: today, sku, qty: amount, note: 'Escáner QR' });
+        showToast(`Venta: -${amount} de ${sku}`);
+      } else {
+        inv.entries.unshift({ id: 'e-' + Date.now(), date: today, sku, qty: amount, note: 'Escáner QR' });
+        showToast(`Entrada: +${amount} de ${sku}`);
+      }
+      window.saveState();
+      window.renderAll();
+      processScannedCode(sku);
+    }
+    function handleQuickQrCreate(e, scannedCode) {
+      e.preventDefault();
+      const inv = getActiveInv();
+      const sku = (document.getElementById('qr-new-sku').value || scannedCode).trim();
+      const barcode = (document.getElementById('qr-new-barcode').value || '').trim();
+      const desc = document.getElementById('qr-new-desc').value.trim();
+      const initial = Math.max(0, Number(document.getElementById('qr-new-qty').value || 0));
+      inv.items.push({ sku, desc, barcode, initial });
+      inv.newSkus.unshift({ date: getTodayISO(), sku, desc, barcode, initial });
+      window.saveState();
+      window.renderAll();
+      showToast(`SKU ${sku} creado.`);
+      processScannedCode(sku);
+    }
+
+    function openQrLabelModal(sku) {
+      const item = getActiveInv().items.find(i => i.sku === sku);
+      const box = document.getElementById('qr-label-canvas');
+      box.innerHTML = '';
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(box, { text: sku, width: 180, height: 180, colorDark: '#0f172a', colorLight: '#ffffff' });
+      }
+      document.getElementById('qr-label-sku').textContent = sku;
+      document.getElementById('qr-label-desc').textContent = item ? (item.desc || item.descripcion || '') : '';
+      document.getElementById('qr-label-barcode').textContent = (item && item.barcode) ? `Barcode: ${item.barcode}` : '';
+      document.getElementById('qr-label-modal').classList.remove('hidden');
+    }
+    function closeQrLabelModal() { document.getElementById('qr-label-modal').classList.add('hidden'); }
+
+    // Importar / Exportar Excel y JSON
+    function handleImportFile(e) {
+      const file = e.target.files[0];
+      if (!file || typeof XLSX === 'undefined') return;
+      const reader = new FileReader();
+      reader.onload = function(ev) {
+        try {
+          const wb = XLSX.read(ev.target.result, { type: 'array' });
+          const sheetName = wb.SheetNames.includes('Inventario') ? 'Inventario' : wb.SheetNames[0];
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: '' });
+          if (!rows.length) { showToast('El archivo está vacío.', 'error'); return; }
+          const inv = getActiveInv();
+          const map = {};
+          const dupCount = {};
+          const today = getTodayISO();
+
+          rows.forEach(row => {
+            const keys = Object.keys(row);
+            const skuVal = row['SKU'] ?? row['sku'] ?? row['Código'] ?? row['Codigo'] ?? row[keys[0]];
+            const qtyVal = row['Stock Inicial'] ?? row['Inicial'] ?? row['Cantidad'] ?? row['Stock'] ?? row[keys[1]];
+            const descVal = row['Descripción'] ?? row['Descripcion'] ?? row['Description'] ?? row['Nombre'] ?? '';
+            const barcodeVal = row['Código de Barras'] ?? row['Codigo de Barras'] ?? row['Codigo de Barra'] ?? row['Barcode'] ?? row['EAN'] ?? row['UPC'] ?? '';
+            const sku = String(skuVal || '').trim();
+            if (!sku || sku.toUpperCase().includes('TOTAL GENERAL')) return;
+            const qty = Number(qtyVal) || 0;
+            const k = sku.toLowerCase();
+            if (map[k]) {
+              map[k].initial += qty;
+              if (descVal && !map[k].desc) map[k].desc = String(descVal).trim();
+              if (barcodeVal && !map[k].barcode) map[k].barcode = String(barcodeVal).trim();
+              dupCount[k] = (dupCount[k] || 1) + 1;
+            } else {
+              map[k] = {
+                sku,
+                desc: String(descVal || '').trim(),
+                barcode: String(barcodeVal || '').trim(),
+                initial: qty
+              };
+            }
+          });
+
+          inv.items = Object.values(map);
+          Object.keys(dupCount).forEach(k => inv.duplicates.unshift({ date: today, sku: map[k].sku, count: dupCount[k], total: map[k].initial }));
+          invPage = 1;
+          window.saveState();
+          window.renderAll();
+          showToast(`Importados ${inv.items.length} SKUs (${Object.keys(dupCount).length} duplicados fusionados).`);
+        } catch {
+          showToast('Error al leer el archivo.', 'error');
+        }
+        e.target.value = '';
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function exportActiveInventoryExcel() {
+      if (typeof XLSX === 'undefined') return;
+      const inv = getActiveInv();
+      const computed = computeInventory(inv);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(computed.map(r => ({
+        'SKU': r.sku,
+        'Descripción': r.desc || '',
+        'Código de Barras': r.barcode || '',
+        'Stock Inicial': r.initial,
+        'Entradas (+)': r.entries,
+        'Vendido (-)': r.sales,
+        'Stock Actual': r.current,
+        'Estado': r.status
+      }))), 'Inventario');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(inv.sales || []), 'Registro de Ventas');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(inv.entries || []), 'Entrada de Stock');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(inv.newSkus || []), 'Nuevos SKUs');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(inv.duplicates || []), 'Duplicados Fusionados');
+      XLSX.writeFile(wb, `${inv.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${getTodayISO()}.xlsx`);
+      showToast('Archivo Excel exportado.');
+    }
+
+    function exportJsonBackup() {
+      const blob = new Blob([JSON.stringify(window.rootState, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `respaldo_inventarios_${getTodayISO()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Respaldo JSON descargado.');
+    }
+
+    function importJsonBackup(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(ev) {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (!parsed || !parsed.inventories) throw new Error();
+          window.rootState = parsed;
+          invPage = 1;
+          window.saveState();
+          window.renderAll();
+          closeSyncModal();
+          showToast('Respaldo JSON restaurado.');
+        } catch {
+          showToast('Archivo JSON inválido.', 'error');
+        }
+        e.target.value = '';
+      };
+      reader.readAsText(file);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => { window.renderAll(); });
+  </script>
+</body>
+</html>
